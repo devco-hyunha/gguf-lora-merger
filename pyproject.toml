@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gguf-lora-merger"
+version = "0.1.0"
+description = "Offline LoRA merge tools for Qwen4 GGUF files (no engine, no server)"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24",
+]
+
+[tool.setuptools.packages.find]
+include = ["qwen4_lora_merger*"]

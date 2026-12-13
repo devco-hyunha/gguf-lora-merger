@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+# hub.py downloads land here by default (a 12 GB cache must never be committed)
+.cache/
+.venv/
+venv/
+
+# build products of the C reference (tests/q6k_ref/build.py makes them; never commit them)
+tests/q6k_ref/*.exe
+tests/q6k_ref/*.obj
+q6k_ref.exe
+main.obj

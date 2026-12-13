@@ -1,0 +1,1 @@
+"""Offline LoRA merge tools for Qwen4 GGUF files. No engine, no server: Python + numpy only."""
