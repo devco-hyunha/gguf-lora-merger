@@ -33,6 +33,8 @@ if errorlevel 1 (
 rem --- step 3: run ---
 rem With arguments given (e.g. run.bat merge --model ... --lora ...), pass them straight through, no prompts.
 if not "%~1"=="" (
+    rem --strata in the arguments: show the PLE note once, still without any prompt.
+    echo %* | findstr /i /c:"--strata" >nul && call :strata_note
     "%PYEXE%" %PYARGS% -m qwen4_lora_merger %*
     goto :finished
 )
@@ -48,7 +50,7 @@ call :ask_path MODEL "Model GGUF file (local path, or a hub spec like hf-repo:or
 call :ask_path LORA "LoRA file 1" || goto :prompt_failed
 call :ask_opt  LORA2 "LoRA file 2 (optional, press Enter to skip)" || goto :prompt_failed
 call :ask_opt  OUT "Output path (optional, Enter = default name next to the model)" || goto :prompt_failed
-call :ask_yn   STRATA "Use --strata mode for Strata engine output? Type y or press Enter for No" || goto :prompt_failed
+call :ask_yn   STRATA "Use --strata mode (merge, then convert for the Strata engine)? Type y or press Enter for No" || goto :prompt_failed
 
 echo.
 echo Model  : %MODEL%
@@ -56,6 +58,7 @@ echo LoRA 1 : %LORA%
 if defined LORA2 echo LoRA 2 : %LORA2%
 if defined OUT   echo Output : %OUT%
 echo Strata : %STRATA%
+if /i "%STRATA%"=="y" call :strata_note
 echo.
 rem Build the optional arguments from the answers
 set "ADDS="
@@ -73,6 +76,12 @@ if /i "%CONFIRM%"=="n" (
 
 "%PYEXE%" %PYARGS% -m qwen4_lora_merger merge --model "%MODEL%" --lora "%LORA%" %ADDS%
 goto :finished
+
+rem --- helper: one-line note shown whenever --strata is on, both in argument mode and interactive mode ---
+:strata_note
+echo Note: the Strata output has no PLE table. Give the original shard 2
+echo       to the engine with --ple (or --ple-gguf) as well.
+exit /b 0
 
 rem --- helper: required path input, with one reconfirmation of what was typed ---
 :ask_path
@@ -109,7 +118,7 @@ rem --- helper: optional path input, Enter keeps it empty; a typed value is retu
 setlocal EnableDelayedExpansion
 set "VALUE="
 set /p VALUE=%~2: 
-endlocal & set "%~1=!VALUE!"
+endlocal & set "%~1=%VALUE%"
 exit /b 0
 
 rem --- helper: y/N question, same setlocal/endlocal pattern as :ask_path ---
@@ -117,7 +126,7 @@ rem --- helper: y/N question, same setlocal/endlocal pattern as :ask_path ---
 setlocal EnableDelayedExpansion
 set "VALUE="
 set /p VALUE=%~2: 
-if /i "!VALUE!"=="y" (
+if /i "%VALUE%"=="y" (
     endlocal & set "%~1=y"
 ) else (
     endlocal & set "%~1=n"

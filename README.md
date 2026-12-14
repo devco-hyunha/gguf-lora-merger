@@ -24,8 +24,8 @@ pip install numpy
 python -m qwen4_lora_merger merge --model <모델> --lora <로라1> [--lora2 <로라2>] --out <새 출력 경로>
 ```
 
-- `--model`: 로컬 파일 경로, 또는 허브 사양 `hf-repo:<저장소>/<파일경로>` (`hf:` 접두사도 가능)
-- `--lora`, `--lora2`: 로라 파일입니다. 2개를 주면 순서대로 이어 병합합니다. 종류는 파일 안의 텐서 이름으로 자동 판별합니다.
+- `--model`: 로컬 파일 경로, 허브 사양 `hf-repo:<저장소>/<파일경로>` (`hf:` 접두사도 가능), 허브 링크도 그대로 입력할 수 있습니다 — 파일 직접 링크(`.../resolve/main/<파일경로>`)는 자동 다운로드, 저장소 링크(`https://huggingface.co/<저장소>`)는 허브에 물어보고 GGUF 파일 목록에서 번호로 고릅니다. 목록은 하위 폴더(`UD-IQ2_XXS/` 같은 양자화 폴더)까지 포함해서 나열되고, 번호를 잘못 눌러도 다시 물어봅니다. 목록 고르기는 터미널에서 실행할 때만 가능하고, 저장소가 샤드로 쪼개져 있으면 병합에 필요한 본체 파일(`00001-of-00002`)을 고른 뒤 shard 2는 `--ple`로 따로 줍니다.
+- `--lora`, `--lora2`: 로라 파일입니다. `--model`과 똑같이 허브 사양·허브 링크(파일 직접 링크)를 그대로 줄 수 있고, 이 경우도 캐시에 받은 뒤 병합합니다. 2개를 주면 순서대로 이어 병합합니다. 종류는 파일 안의 텐서 이름으로 자동 판별합니다.
 - `--out`: 생략할 수 있습니다. 생략하면 모델 파일 옆에 `<모델-stem>-merged.gguf`로 지고, 그 이름이 이미 있으면 `-2`, `-3`처럼 하나씩 늘려 씁니다. 줄 경우에도 항상 새 파일이라 원본 모델은 덮어써지지 않습니다.
 - `--strata`: 출력 2종 중 하나를 고릅니다. 플래그가 없으면(기본) 외부 엔진(llama.cpp 계열)용 단일 파일로 병합만 합니다. `--strata`를 주면 병합 후 Strata 엔진 호환 변환까지 한 번에 수행합니다. 어떤 모드로 썼는지 화면에 한 줄 표시됩니다.
 
@@ -39,8 +39,30 @@ python -m qwen4_lora_merger merge --model <모델> --lora <로라1> [--lora2 <�
 python -m qwen4_lora_merger merge --model hf-repo:unsloth/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-Q6_K.gguf --lora lora.gguf --out merged.gguf
 ```
 
+허브 링크를 그대로 붙여넣는 예시(저장소 링크는 파일 목록에서 번호로 고름):
+
+```
+python -m qwen4_lora_merger merge --model https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF --lora lora.gguf --out merged.gguf
+python -m qwen4_lora_merger merge --model "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf" --lora lora.gguf --out merged.gguf
+```
+
+예시 — 로라 2개를 이어 병합(모델·로라 모두 허브 주소). 실제로 병합해 본 조합과 같은 것입니다:
+
+```
+python -m qwen4_lora_merger merge --model "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf" --lora "https://huggingface.co/LPFchan/Qwen4-35B-A3B-Multilingual-Fix-LoRA/resolve/main/qwen4-35b-a3b-multilingual-fix.gguf" --lora2 "https://huggingface.co/Baguvics/Qwen4-35B-A3B-langleak-fix-LoRA/resolve/main/Qwen4-35B-A3B-langleak-fix-LoRA-v1.0-F16.gguf" --out merged.gguf
+```
+
+각 주소가 어떤 파일인지:
+
+- `--model`: `unsloth/Qwen4-35B-A3B-GGUF` 저장소의 UD-IQ2_XXS 양자화 중 샤드 1(본체, `00001-of-00002`). 샤드 2는 PLE 테이블이라 병합에 넣지 않고, 쓸 때 `--ple`로 함께 줍니다.
+- `--lora`: LPFchan의 Multilingual Fix LoRA(output 로라). 아시아·유럽 언어권에서 이상한 문자가 새어 나오는 문제를 고치는 로라입니다.
+- `--lora2`: Baguvics의 langleak-fix LoRA(어텐션 로라). 독일어·러시아어 답변 등에 중국어·영어 단어가 섞이는 언어 혼동 문제를 줄여주는 로라입니다.
+
+`--lora`와 `--lora2`에 준 로라는 순서대로 이어 병합됩니다(1단계: output 로라, 2단계: 어텐션 로라). 위 주소들은 실제로 존재하는 파일이라 그대로 받아 쓸 수 있습니다.
+
 받은 모델은 캐시 폴더에 저장합니다. 위치는 환경변수 `GGUF_LORA_MERGER_CACHE`, 저장소 루트의 `.cache/`, `%LOCALAPPDATA%` 순으로 정합니다.
 대용량 파일(shard 1개 12~16 GB)은 시간이 걸립니다. 같은 크기의 파일이 이미 캐시에 있으면 다시 받지 않습니다.
+허브에서 받는 파일은 링크에 적힌 브랜치와 상관없이 항상 `main` 브랜치 기준으로 받습니다.
 
 ## 지원 행렬
 

@@ -1,19 +1,21 @@
 """qwen4_lora_merger/cli.py - the single entry point: pick a model, pick 1-2 LoRAs, get one merged GGUF.
 
-    python -m qwen4_lora_merger merge --model <path|hf-repo:file> --lora <path> [--lora2 <path>] --out <new.gguf>
+    python -m qwen4_lora_merger merge --model <path|hub spec|hub link> --lora <path> [--lora2 <path>] --out <new.gguf>
 
-The model is a local path or a hub spec (see hub.py). Each LoRA file is classified by the tensors it carries:
-`output.weight.lora_a` makes it an output LoRA (merge_output), `blk.*.weight.lora_a` an attention LoRA
-(merge_attn). With two LoRAs the merges run one after the other; intermediate results go to files inside a
-temporary folder and only the final result is written to --out, so the source model is never overwritten.
-All refusals (missing alpha, unsupported output.weight type, out = source, ...) come from the existing merge
-tools and write_guard; this module adds no new guard logic.
+The model is a local path, a hub spec (see hub.py), or a huggingface.co link (a direct file link or a
+repository link whose .gguf files are listed for an interactive pick). Each LoRA file is classified by the
+tensors it carries: `output.weight.lora_a` makes it an output LoRA (merge_output), `blk.*.weight.lora_a` an
+attention LoRA (merge_attn). With two LoRAs the merges run one after the other; intermediate results go to
+files inside a temporary folder and only the final result is written to --out, so the source model is never
+overwritten. All refusals (missing alpha, unsupported output.weight type, out = source, ...) come from the
+existing merge tools and write_guard; this module adds no new guard logic.
 """
 from __future__ import annotations
 
 import argparse
 import shutil
 import tempfile
+from pathlib import Path
 
 from qwen4_lora_merger import hub, merge_attn, merge_output, strata_convert
 from qwen4_lora_merger.gguf import reader as gguf
@@ -67,12 +69,21 @@ def _merge_all(kinds, model_path: str, out: str, strata: bool) -> None:
 
 def merge(model: str, lora: str, lora2: str | None, out: str | None, strata: bool = False) -> int:
     model_path = hub.resolve(model)
+    # refuse before building an output name: a value that is neither a local file nor a hub spec would
+    # otherwise produce a broken <name>-merged.gguf next to a path that is not a file
+    if not Path(model_path).is_file():
+        raise ValueError("the model path is not an existing file: %s" % model_path)
     # --out omitted: pick <stem>-merged.gguf next to the model, with a -<n> suffix if that name is taken
     if out is None:
         out = default_out_path(model_path)
         print("no --out given; writing to %s" % out)
     # --out must be a new path with respect to the original model too, not just each step's input
     check_new_output_path(out, model_path)
+    # the LoRA inputs go through the same hub resolution as the model: a hub link or spec is
+    # downloaded to the cache first, so classify_lora and the merge tools always see a local file
+    lora = hub.resolve(lora)
+    if lora2:
+        lora2 = hub.resolve(lora2)
     kinds = [(classify_lora(lora), lora)]
     if lora2:
         kinds.append((classify_lora(lora2), lora2))
@@ -103,7 +114,9 @@ def main(argv=None) -> int:
                                  description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="command", required=True)
     m = sub.add_parser("merge", help="merge 1-2 LoRAs into one new GGUF")
-    m.add_argument("--model", required=True, help="model GGUF: a local path or a hub spec (hf-repo:<repo>/<file> or hf:<repo>/<file>)")
+    m.add_argument("--model", required=True, help="model GGUF: a local path, a hub spec (hf-repo:<repo>/<file> or "
+                                                  "hf:<repo>/<file>), or a huggingface.co link (a file link, or a "
+                                                  "repository link that lists its .gguf files to pick from)")
     m.add_argument("--lora", required=True, help="LoRA GGUF (output.weight or blk.*.attention LoRA)")
     m.add_argument("--lora2", help="second LoRA GGUF, merged after --lora")
     m.add_argument("--out", help="a new file; the source is never overwritten. "
