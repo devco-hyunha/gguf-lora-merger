@@ -18,6 +18,8 @@ pip install numpy
 
 ## 사용법
 
+더블클릭으로 쓰려면 저장소 루트의 `scripts\run.bat`을 실행하면 됩니다. 파이썬·numpy 확인/자동 설치와 대화형 안내를 한 파일에서 처리합니다(명령 그대로 쓰려면 `scripts\run.bat merge --model ...`처럼 인자를 함께 줍니다).
+
 ```
 python -m qwen4_lora_merger merge --model <모델> --lora <로라1> [--lora2 <로라2>] --out <새 출력 경로>
 ```
